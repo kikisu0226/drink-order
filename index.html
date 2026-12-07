@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>手搖飲料店點餐與熱量／價格查詢系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-amber-50/40 text-slate-800 font-sans">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-gradient-to-r from-amber-600 to-orange-500 text-white shadow-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-3">
+      <div>
+        <h1 class="text-xl md:text-2xl font-bold tracking-wide">🧋 手搖飲料點餐與熱量查詢系統</h1>
+        <p class="text-xs text-amber-100 mt-0.5">TiDB Cloud × Colab JSON API × GitHub Pages 即時串接</p>
+      </div>
+      <button onclick="toggleCart()" class="bg-white text-amber-700 hover:bg-amber-50 font-semibold px-4 py-2 rounded-full shadow flex items-center gap-2 transition">
+        <span>🛒 團購購物車</span>
+        <span id="cart-count" class="bg-orange-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- KPI 數據儀表板 -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-amber-100">
+        <p class="text-xs text-slate-500">供應飲品總數</p>
+        <p id="kpi-total" class="text-2xl font-bold text-amber-600 mt-1">-</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-amber-100">
+        <p class="text-xs text-slate-500">平均單杯價格</p>
+        <p id="kpi-avg-price" class="text-2xl font-bold text-emerald-600 mt-1">-</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-amber-100">
+        <p class="text-xs text-slate-500">平均每杯熱量</p>
+        <p id="kpi-avg-cal" class="text-2xl font-bold text-rose-500 mt-1">-</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-amber-100">
+        <p class="text-xs text-slate-500">今日總備料杯數</p>
+        <p id="kpi-stock" class="text-2xl font-bold text-sky-600 mt-1">-</p>
+      </div>
+    </section>
+
+    <!-- 店家平均價格與備料圖表 -->
+    <section class="bg-white p-5 rounded-xl shadow-sm border border-amber-100">
+      <h2 class="text-base font-bold text-slate-700 mb-3">📊 各大飲料品牌平均售價分析</h2>
+      <div class="h-56">
+        <canvas id="shopChart"></canvas>
+      </div>
+    </section>
+
+    <!-- 搜尋與多條件篩選區 -->
+    <section class="bg-white p-4 rounded-xl shadow-sm border border-amber-100 space-y-3">
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <input id="search-input" type="text" placeholder="🔍 搜尋飲料名稱（如：紅茶、烏龍、楊枝）..." oninput="renderDrinks()"
+          class="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+
+        <select id="shop-filter" onchange="renderDrinks()" class="border border-slate-200 rounded-lg px-3 py-2 text-sm">
+          <option value="ALL">🏪 所有飲料品牌</option>
+        </select>
+
+        <select id="category-filter" onchange="renderDrinks()" class="border border-slate-200 rounded-lg px-3 py-2 text-sm">
+          <option value="ALL">🍹 所有飲品分類</option>
+        </select>
+
+        <select id="sort-select" onchange="renderDrinks()" class="border border-slate-200 rounded-lg px-3 py-2 text-sm">
+          <option value="default">排序：預設編號</option>
+          <option value="price-asc">💰 價格：由低到高</option>
+          <option value="price-desc">💰 價格：由高到低</option>
+          <option value="cal-asc">🔥 熱量：由低到高（輕盈首選）</option>
+          <option value="cal-desc">🔥 熱量：由高到低</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- 飲品卡片列表 -->
+    <section id="drinks-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+      <!-- 由 JS 動態載入 drinks.json -->
+    </section>
+
+  </main>
+
+  <!-- 側邊購物車抽屜 -->
+  <div id="cart-modal" class="fixed inset-0 bg-black/40 hidden z-50 flex justify-end">
+    <div class="bg-white w-full max-w-md h-full flex flex-col shadow-2xl">
+      <div class="p-4 bg-amber-600 text-white flex justify-between items-center">
+        <h3 class="font-bold text-lg">🛒 團購點餐清單</h3>
+        <button onclick="toggleCart()" class="text-white hover:text-amber-200 text-xl font-bold">✕</button>
+      </div>
+      <div id="cart-items" class="flex-1 overflow-y-auto p-4 space-y-3">
+        <p class="text-slate-400 text-center py-10">目前購物車是空的，快去挑選飲料吧！</p>
+      </div>
+      <div class="p-4 border-t bg-slate-50 space-y-3">
+        <div class="flex justify-between text-sm text-slate-600">
+          <span>總熱量估算：</span>
+          <span id="cart-total-cal" class="font-bold text-rose-500">0 kcal</span>
+        </div>
+        <div class="flex justify-between text-lg font-bold text-slate-800">
+          <span>應付總金額：</span>
+          <span id="cart-total-price" class="text-amber-600">$0</span>
+        </div>
+        <button onclick="checkout()" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 rounded-lg transition">
+          確認送出團購訂單
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allDrinks = [];
+    let cart = [];
+
+    // 預設手搖飲備援美照（若 GitHub 尚未上傳對應 drink-xxx.jpg 時自動顯示）
+    const fallbackImages = [
+      "https://images.unsplash.com/photo-1558857563-b371033873b8?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=600&q=80",
+      "https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=600&q=80"
+    ];
+
+    async function loadDrinks() {
+      try {
+        const res = await fetch('./drinks.json?t=' + new Date().getTime());
+        allDrinks = await res.json();
+        initFilters();
+        updateKPIs();
+        renderChart();
+        renderDrinks();
+      } catch (err) {
+        document.getElementById('drinks-grid').innerHTML =
+          `<div class="col-span-full text-center text-red-500 py-10">無法讀取 drinks.json，請確認檔案已上傳至 GitHub 倉庫！</div>`;
+      }
+    }
+
+    function initFilters() {
+      const shops = [...new Set(allDrinks.map(d => d.shop_name))];
+      const categories = [...new Set(allDrinks.map(d => d.category_name))];
+
+      const shopSelect = document.getElementById('shop-filter');
+      shops.forEach(s => shopSelect.innerHTML += `<option value="${s}">${s}</option>`);
+
+      const catSelect = document.getElementById('category-filter');
+      categories.forEach(c => catSelect.innerHTML += `<option value="${c}">${c}</option>`);
+    }
+
+    function updateKPIs() {
+      const total = allDrinks.length;
+      const avgPrice = (allDrinks.reduce((sum, d) => sum + Number(d.price), 0) / total).toFixed(1);
+      const avgCal = Math.round(allDrinks.reduce((sum, d) => sum + Number(d.calories), 0) / total);
+      const totalStock = allDrinks.reduce((sum, d) => sum + Number(d.stock_qty), 0);
+
+      document.getElementById('kpi-total').textContent = `${total} 款`;
+      document.getElementById('kpi-avg-price').textContent = `$${avgPrice}`;
+      document.getElementById('kpi-avg-cal').textContent = `${avgCal} kcal`;
+      document.getElementById('kpi-stock').textContent = `${totalStock} 杯`;
+    }
+
+    function renderChart() {
+      const shopMap = {};
+      allDrinks.forEach(d => {
+        if (!shopMap[d.shop_name]) shopMap[d.shop_name] = [];
+        shopMap[d.shop_name].push(Number(d.price));
+      });
+      const labels = Object.keys(shopMap);
+      const data = labels.map(s => (shopMap[s].reduce((a, b) => a + b, 0) / shopMap[s].length).toFixed(1));
+
+      new Chart(document.getElementById('shopChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: '平均單杯價格 (元)',
+            data,
+            backgroundColor: ['#f59e0b', '#fb923c', '#10b981', '#3b82f6', '#8b5cf6'],
+            borderRadius: 6
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
+
+    function renderDrinks() {
+      const keyword = document.getElementById('search-input').value.trim().toLowerCase();
+      const shop = document.getElementById('shop-filter').value;
+      const category = document.getElementById('category-filter').value;
+      const sort = document.getElementById('sort-select').value;
+
+      let filtered = allDrinks.filter(d => {
+        const matchKw = d.drink_name.toLowerCase().includes(keyword) || d.shop_name.toLowerCase().includes(keyword);
+        const matchShop = shop === 'ALL' || d.shop_name === shop;
+        const matchCat = category === 'ALL' || d.category_name === category;
+        return matchKw && matchShop && matchCat;
+      });
+
+      if (sort === 'price-asc') filtered.sort((a, b) => a.price - b.price);
+      if (sort === 'price-desc') filtered.sort((a, b) => b.price - a.price);
+      if (sort === 'cal-asc') filtered.sort((a, b) => a.calories - b.calories);
+      if (sort === 'cal-desc') filtered.sort((a, b) => b.calories - a.calories);
+
+      const grid = document.getElementById('drinks-grid');
+      grid.innerHTML = filtered.map((d, idx) => {
+        const fallback = fallbackImages[idx % fallbackImages.length];
+        return `
+          <div class="bg-white rounded-xl shadow-sm border border-amber-100 overflow-hidden flex flex-col hover:shadow-md transition">
+            <div class="relative h-44 bg-amber-50">
+              <img src="${d.image_url}" onerror="this.onerror=null;this.src='${fallback}';"
+                alt="${d.drink_name}" class="w-full h-full object-cover" />
+              <span class="absolute top-2 left-2 bg-amber-600 text-white text-xs font-bold px-2.5 py-1 rounded-full shadow">
+                ${d.shop_name}
+              </span>
+              <span class="absolute top-2 right-2 bg-white/90 text-slate-700 text-xs font-semibold px-2 py-0.5 rounded-full">
+                ${d.category_name}
+              </span>
+            </div>
+            <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
+              <div>
+                <div class="flex justify-between items-start gap-2">
+                  <h3 class="font-bold text-slate-800 text-base">${d.drink_name}</h3>
+                  <span class="text-xs bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">${d.size}</span>
+                </div>
+                <p class="text-xs text-slate-500 mt-1">建議甜冰：${d.sugar_ice_note} ｜ 庫存：${d.stock_qty} 杯</p>
+              </div>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
+                <div>
+                  <p class="text-lg font-bold text-amber-600">$${d.price}</p>
+                  <p class="text-xs text-rose-500 font-medium">🔥 ${d.calories} kcal</p>
+                </div>
+                <button onclick="addToCart('${d.drink_id}')"
+                  class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-3 py-2 rounded-lg transition">
+                  + 加入點餐
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addToCart(drinkId) {
+      const drink = allDrinks.find(d => d.drink_id === drinkId);
+      const existing = cart.find(item => item.drink_id === drinkId);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({ ...drink, qty: 1 });
+      }
+      updateCartUI();
+    }
+
+    function changeQty(drinkId, delta) {
+      const idx = cart.findIndex(item => item.drink_id === drinkId);
+      if (idx > -1) {
+        cart[idx].qty += delta;
+        if (cart[idx].qty <= 0) cart.splice(idx, 1);
+      }
+      updateCartUI();
+    }
+
+    function updateCartUI() {
+      const count = cart.reduce((sum, i) => sum + i.qty, 0);
+      const totalPrice = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
+      const totalCal = cart.reduce((sum, i) => sum + i.calories * i.qty, 0);
+
+      document.getElementById('cart-count').textContent = count;
+      document.getElementById('cart-total-price').textContent = `$${totalPrice}`;
+      document.getElementById('cart-total-cal').textContent = `${totalCal} kcal`;
+
+      const container = document.getElementById('cart-items');
+      if (cart.length === 0) {
+        container.innerHTML = `<p class="text-slate-400 text-center py-10">目前購物車是空的，快去挑選飲料吧！</p>`;
+        return;
+      }
+
+      container.innerHTML = cart.map(item => `
+        <div class="flex justify-between items-center bg-amber-50/60 p-3 rounded-lg border border-amber-100">
+          <div>
+            <p class="font-bold text-sm text-slate-800">${item.drink_name} <span class="text-xs text-amber-700">(${item.shop_name})</span></p>
+            <p class="text-xs text-slate-500">$${item.price} ｜ 🔥 ${item.calories} kcal</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="changeQty('${item.drink_id}', -1)" class="w-6 h-6 bg-white border rounded font-bold">-</button>
+            <span class="text-sm font-bold w-5 text-center">${item.qty}</span>
+            <button onclick="changeQty('${item.drink_id}', 1)" class="w-6 h-6 bg-white border rounded font-bold">+</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function toggleCart() {
+      document.getElementById('cart-modal').classList.toggle('hidden');
+    }
+
+    function checkout() {
+      if (cart.length === 0) return alert('購物車還是空的喔！');
+      alert(`🎉 團購訂單已送出！共 ${cart.reduce((s, i) => s + i.qty, 0)} 杯，總金額 $${cart.reduce((s, i) => s + i.price * i.qty, 0)} 元。`);
+      cart = [];
+      updateCartUI();
+      toggleCart();
+    }
+
+    loadDrinks();
+  </script>
+</body>
+</html>
